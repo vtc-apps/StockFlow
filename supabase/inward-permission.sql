@@ -1,4 +1,5 @@
 -- Stock Inward allowed only for: admin, vtl01, vtl02, jdn (Jindal Nagar), ho (Head Office)
+-- vtl01 / vtl02 may record Stock Inward for ANY branch (inward on behalf of all branches)
 create or replace function public.sf_can_inward() returns boolean
 language sql stable security definer set search_path = public as $$
   select public.sf_is_admin()
@@ -39,7 +40,9 @@ begin
     raise exception 'Staff can date entries up to 7 days back (this one is dated %). Ask an admin to record it.', to_char(d, 'DD-MM-YYYY') using errcode = 'P0001';
   end if;
   mine := public.sf_my_branch();
-  if mine is not null and new.data->>'branchId' is distinct from mine then
+  if mine is not null and new.data->>'branchId' is distinct from mine
+     and not (new.data->>'type' = 'inward'
+              and split_part(lower(coalesce(auth.jwt() ->> 'email', '')), '@', 1) in ('vtl01','vtl02')) then
     raise exception 'This login can only record entries for its own branch.' using errcode = 'P0001';
   end if;
   if new.data->>'dispatchType' = 'branch_transfer' then
